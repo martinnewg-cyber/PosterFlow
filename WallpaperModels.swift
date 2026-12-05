@@ -11,28 +11,28 @@ struct PosterPreset: Identifiable, Hashable {
 enum PosterPresets {
     static let all: [PosterPreset] = [
         PosterPreset(
-            title: "Neon Core",
-            subtitle: "Deep dark + vivid accents",
-            colors: [.purple, .pink, .cyan],
+            title: "Pocket Dark",
+            subtitle: "Clean dark + edge accents",
+            colors: [.indigo, .purple, .cyan],
             symbolName: "sparkles"
         ),
         PosterPreset(
-            title: "Midnight Cobalt",
-            subtitle: "Clean dark + electric blue",
-            colors: [.indigo, .blue, .teal],
+            title: "Cobalt Edge",
+            subtitle: "Deep navy + electric blue",
+            colors: [.blue, .cyan, .indigo],
             symbolName: "bolt.fill"
         ),
         PosterPreset(
-            title: "Solar Flare",
-            subtitle: "Warm glow + contrast center",
-            colors: [.orange, .red, .pink],
+            title: "Crimson Rim",
+            subtitle: "Dark base + warm red/orange",
+            colors: [.red, .orange, .pink],
             symbolName: "flame.fill"
         ),
         PosterPreset(
-            title: "Emerald Pulse",
-            subtitle: "Dark slate + mint accent",
-            colors: [.teal, .green, .mint],
-            symbolName: "waveform.path.ecg"
+            title: "Mint Core",
+            subtitle: "Dark slate + emerald accent",
+            colors: [.teal, .mint, .green],
+            symbolName: "circle.grid.cross"
         )
     ]
 }
