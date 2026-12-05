@@ -38,7 +38,7 @@ jobs:
           zip -r PosterFlow.ipa Payload
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@5
         with:
           name: PosterFlow-ipa
           path: PosterFlow.ipa
