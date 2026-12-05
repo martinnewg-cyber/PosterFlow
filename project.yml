@@ -8,7 +8,11 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: PosterFlow
+      - path: .
+        excludes:
+          - ".github/**"
+          - "project.yml"
+          - "README.md"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.PosterFlow
