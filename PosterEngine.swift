@@ -1,155 +1,119 @@
-import Foundation
 import SwiftUI
+import UIKit
 
 @MainActor
 final class PosterEngine: ObservableObject {
-    @Published var items: [WallpaperItem] = []
-    @Published var logs: [LogEntry] = []
-    @Published var targetBasePath: String = ""
-    @Published var isWritable: Bool = false
-    @Published var lastBackupURL: URL?
-    @Published var selectedPreviewID: UUID?
+    @Published var selectedPreset: PosterPreset = PosterPresets.all[0]
+    @Published var customSymbol: String = "sparkles"
+    @Published var colorIntensity: Double = 0.85
+    @Published var symbolScale: Double = 1.0
+    @Published var renderedImage: UIImage?
+    @Published var statusMessage: String = "Готово к настройке"
+    @Published var isMinimized: Bool = false
+    @Published var showShareSheet: Bool = false
 
-    private let fm = FileManager.default
+    // Стандартный размер под современные iPhone (высокое разрешение)
+    private let targetSize = CGSize(width: 1290, height: 2796)
 
     init() {
-        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
-        self.targetBasePath = docs.appendingPathComponent("PosterTarget", isDirectory: true).path
-        ensureDirectories()
-        refreshAccessStatus()
-        log("PosterFlow готов к работе (режим без App Hash)")
+        rebuildPoster()
     }
 
-    private func ensureDirectories() {
-        let baseURL = URL(fileURLWithPath: targetBasePath, isDirectory: true)
-        for url in [baseURL, stagingDirectory(), backupDirectory()] {
-            if !fm.fileExists(atPath: url.path) {
-                try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+    func selectPreset(_ preset: PosterPreset) {
+        selectedPreset = preset
+        customSymbol = preset.symbolName
+        rebuildPoster()
+        statusMessage = "Выбран пресет: \(preset.title)"
+    }
+
+    func rebuildPoster() {
+        let size = targetSize
+        let colors = selectedPreset.colors.map { $0.opacity(colorIntensity) }
+        let symbol = customSymbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? selectedPreset.symbolName
+            : customSymbol
+        let scale = symbolScale
+
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let image = renderer.image { ctx in
+            let rect = CGRect(origin: .zero, size: size)
+
+            // Тёмная база как в Pocket Poster
+            UIColor.black.setFill()
+            ctx.fill(rect)
+
+            // Мягкие цветовые пятна по краям
+            let positions: [CGPoint] = [
+                CGPoint(x: size.width * 0.22, y: size.height * 0.25),
+                CGPoint(x: size.width * 0.80, y: size.height * 0.35),
+                CGPoint(x: size.width * 0.50, y: size.height * 0.78)
+            ]
+
+            for (index, color) in colors.enumerated() {
+                let center = positions[index % positions.count]
+                let radius = size.width * 0.58
+                let uiColor = UIColor(color)
+
+                if let gradient = CGGradient(
+                    colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                    colors: [uiColor.withAlphaComponent(0.55 * colorIntensity).cgColor, UIColor.clear.cgColor] as CFArray,
+                    locations: [0.0, 1.0]
+                ) {
+                    ctx.cgContext.drawRadialGradient(
+                        gradient,
+                        startCenter: center,
+                        startRadius: 10,
+                        endCenter: center,
+                        endRadius: radius,
+                        options: .drawsAfterEndLocation
+                    )
+                }
+            }
+
+            // Центральный символ
+            let config = UIImage.SymbolConfiguration(pointSize: 220 * scale, weight: .semibold)
+            if let sym = UIImage(systemName: symbol, withConfiguration: config)?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let symSize = sym.size
+                let drawRect = CGRect(
+                    x: (size.width - symSize.width) / 2,
+                    y: (size.height - symSize.height) / 2,
+                    width: symSize.width,
+                    height: symSize.height
+                )
+                sym.draw(in: drawRect)
             }
         }
+
+        self.renderedImage = image
     }
 
-    private func stagingDirectory() -> URL {
-        fm.urls(for: .documentDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("StagedPacks", isDirectory: true)
-    }
-
-    private func backupDirectory() -> URL {
-        fm.urls(for: .documentDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("Backups", isDirectory: true)
-    }
-
-    func refreshAccessStatus() {
-        ensureDirectories()
-        isWritable = fm.isWritableFile(atPath: targetBasePath)
-        log(isWritable ? "Контейнер доступен для записи" : "Нет прав записи по выбранному пути")
-    }
-
-    func importWallpaper(from pickedURL: URL) {
-        let didAccess = pickedURL.startAccessingSecurityScopedResource()
-        defer {
-            if didAccess { pickedURL.stopAccessingSecurityScopedResource() }
-        }
-
-        do {
-            ensureDirectories()
-            let cleanName = pickedURL.deletingPathExtension().lastPathComponent
-            let ext = pickedURL.pathExtension.isEmpty ? "tendies" : pickedURL.pathExtension.lowercased()
-            let stagedURL = stagingDirectory().appendingPathComponent("\(UUID().uuidString)_\(pickedURL.lastPathComponent)")
-
-            if fm.fileExists(atPath: stagedURL.path) {
-                try fm.removeItem(at: stagedURL)
-            }
-            try fm.copyItem(at: pickedURL, to: stagedURL)
-
-            let attrs = try fm.attributesOfItem(atPath: stagedURL.path)
-            let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-
-            let item = WallpaperItem(
-                name: cleanName,
-                sourceURL: stagedURL,
-                fileExtension: ext,
-                sizeBytes: size,
-                targetSlot: .collections
-            )
-            items.insert(item, at: 0)
-            selectedPreviewID = item.id
-            log("Добавлен пресет «\(cleanName).\(ext)» (\(item.formattedSize))")
-        } catch {
-            log("Ошибка импорта: \(error.localizedDescription)")
-        }
-    }
-
-    func applyWallpaper(itemID: UUID) {
-        guard let index = items.firstIndex(where: { $0.id == itemID }) else { return }
-        refreshAccessStatus()
-        guard isWritable else {
-            log("Отмена: нет прав записи в целевую директорию")
+    func saveToPhotos() {
+        guard let image = renderedImage else {
+            statusMessage = "Нет изображения для сохранения"
             return
         }
-
-        let item = items[index]
-        let slotURL = URL(fileURLWithPath: targetBasePath, isDirectory: true)
-            .appendingPathComponent(item.targetSlot.rawValue, isDirectory: true)
-
-        do {
-            try fm.createDirectory(at: slotURL, withIntermediateDirectories: true)
-
-            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let backupTarget = backupDirectory().appendingPathComponent("\(item.targetSlot.rawValue)_\(stamp)", isDirectory: true)
-            try fm.copyItem(at: slotURL, to: backupTarget)
-            lastBackupURL = backupTarget
-            log("Бэкап сохранён: \(backupTarget.lastPathComponent)")
-
-            let destinationFile = slotURL.appendingPathComponent(item.sourceURL.lastPathComponent)
-            if fm.fileExists(atPath: destinationFile.path) {
-                try fm.removeItem(at: destinationFile)
-            }
-            try fm.copyItem(at: item.sourceURL, to: destinationFile)
-
-            for i in items.indices { items[i].isApplied = false }
-            items[index].isApplied = true
-            selectedPreviewID = item.id
-            log("Применён «\(item.name)» в \(item.targetSlot.title)")
-        } catch {
-            log("Ошибка применения: \(error.localizedDescription)")
-        }
+        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+        statusMessage = "Сохранено в Фото — можно ставить обои"
     }
 
-    func restoreLastBackup() {
-        guard let backupURL = lastBackupURL, fm.fileExists(atPath: backupURL.path) else {
-            log("Нет доступного бэкапа")
-            return
-        }
-
-        let slotName = backupURL.lastPathComponent.components(separatedBy: "_").first ?? TargetPosterSlot.collections.rawValue
-        let slotURL = URL(fileURLWithPath: targetBasePath, isDirectory: true)
-            .appendingPathComponent(slotName, isDirectory: true)
-
-        do {
-            if fm.fileExists(atPath: slotURL.path) {
-                try fm.removeItem(at: slotURL)
-            }
-            try fm.copyItem(at: backupURL, to: slotURL)
-            for i in items.indices { items[i].isApplied = false }
-            log("Откат выполнен из \(backupURL.lastPathComponent)")
-        } catch {
-            log("Ошибка отката: \(error.localizedDescription)")
-        }
+    func openWallpaperFlow() {
+        saveToPhotos()
+        showShareSheet = true
+        statusMessage = "Открыто меню применения обоев"
     }
 
-    func deleteItem(_ item: WallpaperItem) {
-        try? fm.removeItem(at: item.sourceURL)
-        items.removeAll { $0.id == item.id }
-        if selectedPreviewID == item.id {
-            selectedPreviewID = items.first?.id
+    func minimizeWindow() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            isMinimized = true
         }
-        log("Удалён «\(item.name)»")
+        statusMessage = "Свёрнуто в мини-панель"
     }
 
-    func log(_ message: String) {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss"
-        logs.insert(LogEntry(timestamp: formatter.string(from: Date()), message: message), at: 0)
+    func restoreWindow() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            isMinimized = false
+        }
+        statusMessage = "Развёрнуто"
     }
 }
