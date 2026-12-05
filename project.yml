@@ -7,7 +7,7 @@ targets:
     platform: iOS
     deploymentTarget: "16.0"
     sources:
-      - path: PosterFlow
+      - path: PosterFlow/PosterFlow
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.posterflow.app
