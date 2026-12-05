@@ -10,7 +10,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -38,7 +38,7 @@ jobs:
           zip -r PosterFlow.ipa Payload
 
       - name: Upload IPA artifact
-      uses: actions/upload-artifact@4
+        uses: actions/upload-artifact@v4
         with:
           name: PosterFlow-ipa
           path: PosterFlow.ipa
