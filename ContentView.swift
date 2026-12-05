@@ -6,29 +6,24 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(white: 0.06), Color(white: 0.11)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            Color.black.ignoresSafeArea()
 
             if engine.isMinimized {
-                minimizedBar
+                minimizedOverlay
             } else {
-                mainPosterInterface
+                posterStudioView
             }
         }
         .sheet(isPresented: $engine.showShareSheet) {
-            if let image = engine.renderedImage {
-                ShareSheet(items: [image])
+            if let img = engine.renderedImage {
+                ActivityShareSheet(items: [img])
             }
         }
     }
 
-    private var mainPosterInterface: some View {
-        VStack(spacing: 16) {
-            // Верхняя панель в стиле Pocket Poster
+    private var posterStudioView: some View {
+        VStack(spacing: 14) {
+            // Шапка в стиле Pocket Poster
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("PosterFlow")
@@ -42,11 +37,12 @@ struct ContentView: View {
 
                 Spacer()
 
+                // Кнопка быстрого сворачивания
                 Button {
                     engine.minimizeWindow()
                 } label: {
                     Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(10)
                         .background(.white.opacity(0.12), in: Circle())
@@ -54,7 +50,7 @@ struct ContentView: View {
             }
             .padding(.horizontal)
 
-            // Превью экрана обоев
+            // Превью экрана блокировки
             ZStack {
                 if let img = engine.renderedImage {
                     Image(uiImage: img)
@@ -64,30 +60,28 @@ struct ContentView: View {
                     Color.black
                 }
 
-                // Имитация часов Lock Screen
-                VStack(spacing: 4) {
+                VStack(spacing: 2) {
                     Text("09:41")
-                        .font(.system(size: 54, weight: .bold, design: .rounded))
+                        .font(.system(size: 52, weight: .bold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.92))
-                    Text("Saturday, Dec 5")
-                        .font(.subheadline.weight(.medium))
+                    Text("Dec 5")
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(.white.opacity(0.75))
                 }
-                .offset(y: -110)
+                .offset(y: -115)
             }
-            .frame(width: 210, height: 390)
+            .frame(width: 205, height: 380)
             .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 34, style: .continuous)
                     .stroke(.white.opacity(0.22), lineWidth: 1.5)
             )
-            .shadow(color: .black.opacity(0.6), radius: 20, y: 10)
 
-            // Пресеты
+            // Выбор пресета
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(PosterPresets.all) { preset in
-                        let active = preset.id == engine.selectedPreset.id
+                        let isSelected = preset.id == engine.selectedPreset.id
                         Button {
                             engine.selectPreset(preset)
                         } label: {
@@ -100,20 +94,20 @@ struct ContentView: View {
                                             endPoint: .bottomTrailing
                                         )
                                     )
-                                    .frame(width: 18, height: 18)
+                                    .frame(width: 16, height: 16)
 
                                 Text(preset.title)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.white)
                             }
                             .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, 9)
                             .background(
-                                active ? Color.white.opacity(0.22) : Color.white.opacity(0.08),
+                                isSelected ? Color.white.opacity(0.22) : Color.white.opacity(0.08),
                                 in: Capsule()
                             )
                             .overlay(
-                                Capsule().stroke(active ? .white.opacity(0.6) : .clear, lineWidth: 1)
+                                Capsule().stroke(isSelected ? .white.opacity(0.65) : .clear, lineWidth: 1)
                             )
                         }
                     }
@@ -121,10 +115,10 @@ struct ContentView: View {
                 .padding(.horizontal)
             }
 
-            // Настройки интенсивности и размера символа
+            // Насыщенность и размер символа
             VStack(spacing: 10) {
                 HStack {
-                    Text("Яркость цветов")
+                    Text("Насыщенность")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.75))
                     Spacer()
@@ -133,7 +127,7 @@ struct ContentView: View {
                         .foregroundStyle(.white.opacity(0.75))
                 }
                 Slider(value: $engine.colorIntensity, in: 0.2...1.0)
-                    .tint(.purple)
+                    .tint(.white)
                     .onChange(of: engine.colorIntensity) { _ in
                         engine.rebuildPoster()
                     }
@@ -148,7 +142,7 @@ struct ContentView: View {
                         .foregroundStyle(.white.opacity(0.75))
                 }
                 Slider(value: $engine.symbolScale, in: 0.6...1.5)
-                    .tint(.cyan)
+                    .tint(.white)
                     .onChange(of: engine.symbolScale) { _ in
                         engine.rebuildPoster()
                     }
@@ -159,12 +153,12 @@ struct ContentView: View {
 
             Spacer(minLength: 0)
 
-            // Кнопки действия
+            // Действия: сохранить + применить со сворачиванием
             HStack(spacing: 12) {
                 Button {
                     engine.saveToPhotos()
                 } label: {
-                    Label("В Фото", systemImage: "square.and.arrow.down")
+                    Label("Сохранить", systemImage: "square.and.arrow.down")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -173,7 +167,7 @@ struct ContentView: View {
                 }
 
                 Button {
-                    engine.openWallpaperFlow()
+                    engine.applyViaSystemSheet(minimizeAfter: true)
                 } label: {
                     Label("Применить", systemImage: "sparkles.rectangle.stack")
                         .font(.subheadline.weight(.bold))
@@ -189,7 +183,7 @@ struct ContentView: View {
         .padding(.top, 8)
     }
 
-    private var minimizedBar: some View {
+    private var minimizedOverlay: some View {
         VStack {
             Spacer()
             HStack(spacing: 12) {
@@ -197,7 +191,7 @@ struct ContentView: View {
                     Image(uiImage: img)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 36, height: 54)
+                        .frame(width: 34, height: 52)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
 
@@ -214,7 +208,7 @@ struct ContentView: View {
                 Spacer()
 
                 Button {
-                    engine.openWallpaperFlow()
+                    engine.showShareSheet = true
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .foregroundStyle(.black)
@@ -238,7 +232,7 @@ struct ContentView: View {
     }
 }
 
-private struct ShareSheet: UIViewControllerRepresentable {
+private struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
